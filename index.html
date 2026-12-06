@@ -61,6 +61,7 @@
     .delete:hover { background: #fdecec; }
     .empty { color: #888; text-align: center; padding: 24px 0; }
     .count { margin-top: 12px; color: #666; font-size: 0.9rem; }
+    .warning { margin-top: 8px; color: #a15c00; font-size: 0.85rem; }
   </style>
 </head>
 <body>
@@ -73,6 +74,7 @@
     <ul id="todo-list"></ul>
     <p class="empty" id="empty-msg">タスクはまだありません</p>
     <p class="count" id="count"></p>
+    <p class="warning" id="storage-warning" hidden>この環境ではブラウザに保存できないため、ページを閉じるとタスクは消えます。</p>
   </main>
 
   <script>
@@ -83,18 +85,43 @@
     const emptyMsg = document.getElementById("empty-msg");
     const count = document.getElementById("count");
 
+    // localStorage が使えない環境（プレビュー画面やサンドボックス、一部ブラウザの
+    // ローカルファイル制限など）でも動くよう、使えない場合はメモリ上だけで管理する
+    const storage = (function () {
+      try {
+        const s = window.localStorage;
+        const testKey = STORAGE_KEY + "-test";
+        s.setItem(testKey, "1");
+        s.removeItem(testKey);
+        return s;
+      } catch (e) {
+        return null;
+      }
+    })();
+
+    if (!storage) {
+      document.getElementById("storage-warning").hidden = false;
+    }
+
     let todos = load();
 
     function load() {
+      if (!storage) return [];
       try {
-        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-      } catch {
+        const data = JSON.parse(storage.getItem(STORAGE_KEY));
+        return Array.isArray(data) ? data : [];
+      } catch (e) {
         return [];
       }
     }
 
     function save() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+      if (!storage) return;
+      try {
+        storage.setItem(STORAGE_KEY, JSON.stringify(todos));
+      } catch (e) {
+        // 保存に失敗しても画面上の操作は続けられるようにする
+      }
     }
 
     function render() {
